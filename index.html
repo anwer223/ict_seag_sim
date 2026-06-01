@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Rheographic Tank | Electric Field Mapping</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: -apple-system, 'Segoe UI', sans-serif;
+        }
+        
+        /* Clean control panel - bottom center */
+        .control-panel {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(20, 20, 30, 0.9);
+            backdrop-filter: blur(10px);
+            border-radius: 40px;
+            padding: 8px 16px;
+            z-index: 100;
+            display: flex;
+            gap: 8px;
+            border: 1px solid rgba(255, 255, 255, 0.15);
+        }
+        
+        button {
+            background: transparent;
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            color: #eee;
+            padding: 8px 18px;
+            border-radius: 30px;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 500;
+            transition: all 0.2s;
+        }
+        
+        button:hover {
+            background: rgba(255, 255, 255, 0.15);
+            border-color: #ffaa55;
+        }
+        
+        .btn-primary {
+            border-color: #ffaa55;
+            color: #ffaa55;
+        }
+        
+        .btn-primary:hover {
+            background: #ffaa55;
+            color: #1a1a2e;
+        }
+        
+        /* Simple measurement display - bottom left */
+        .measure-display {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            background: rgba(0, 0, 0, 0.6);
+            backdrop-filter: blur(8px);
+            border-radius: 12px;
+            padding: 10px 16px;
+            z-index: 100;
+            font-family: monospace;
+            font-size: 12px;
+            border-left: 2px solid #ffaa55;
+            pointer-events: none;
+        }
+        
+        .measure-display div {
+            margin: 2px 0;
+        }
+        
+        .voltage-value {
+            color: #ffaa55;
+            font-size: 18px;
+            font-weight: 600;
+        }
+        
+        /* Simple progress - bottom right */
+        .progress-display {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            background: rgba(0, 0, 0, 0.6);
+            backdrop-filter: blur(8px);
+            border-radius: 12px;
+            padding: 10px 16px;
+            z-index: 100;
+            font-family: monospace;
+            font-size: 11px;
+            text-align: right;
+            border-right: 2px solid #ffaa55;
+            pointer-events: none;
+        }
+        
+        .progress-bar {
+            width: 150px;
+            height: 3px;
+            background: #333;
+            border-radius: 2px;
+            margin-top: 6px;
+            overflow: hidden;
+        }
+        
+        .progress-fill {
+            width: 0%;
+            height: 100%;
+            background: #ffaa55;
+            transition: width 0.1s;
+        }
+        
+        @media (max-width: 700px) {
+            .control-panel { padding: 6px 12px; }
+            button { padding: 5px 12px; font-size: 11px; }
+            .measure-display { font-size: 9px; padding: 6px 10px; }
+            .voltage-value { font-size: 14px; }
+            .progress-display { font-size: 9px; padding: 6px 10px; }
+            .progress-bar { width: 100px; }
+        }
+    </style>
+</head>
+<body>
+
+<!-- Clean control panel -->
+<div class="control-panel">
+    <button id="btnHome">Home</button>
+    <button id="btnStartScan" class="btn-primary">Start Scan</button>
+    <button id="btnMeasure">Measure</button>
+    <button id="btnReset">Reset</button>
+</div>
+
+<!-- Measurement display -->
+<div class="measure-display">
+    <div>Y: <span id="posY">0</span> mm</div>
+    <div>Voltage: <span id="voltageDisplay" class="voltage-value">0.00</span> V</div>
+</div>
+
+<!-- Progress display -->
+<div class="progress-display">
+    <div id="statusText">Ready</div>
+    <div class="progress-bar">
+        <div class="progress-fill" id="progressFill"></div>
+    </div>
+    <div id="scanText"></div>
+</div>
+
+<script type="importmap">
+    {
+        "imports": {
+            "three": "https://unpkg.com/three@0.128.0/build/three.module.js",
+            "three/addons/": "https://unpkg.com/three@0.128.0/examples/jsm/"
+        }
+    }
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+
+// --- Setup Scene ---
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0f0f1a);
+scene.fog = new THREE.FogExp2(0x0f0f1a, 0.008);
+
+const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 1000);
+camera.position.set(14, 10, 18);
+camera.lookAt(0, 0, 0);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+document.body.appendChild(renderer.domElement);
+
+const labelRenderer = new CSS2DRenderer();
+labelRenderer.setSize(window.innerWidth, window.innerHeight);
+labelRenderer.domElement.style.position = 'absolute';
+labelRenderer.domElement.style.top = '0px';
+labelRenderer.domElement.style.left = '0px';
+labelRenderer.domElement.style.pointerEvents = 'none';
+document.body.appendChild(labelRenderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.05;
+controls.zoomSpeed = 1.2;
+controls.target.set(0, 0.5, 0);
+
+// --- Lighting ---
+const ambient = new THREE.AmbientLight(0x404060);
+scene.add(ambient);
+const mainLight = new THREE.DirectionalLight(0xffffff, 1);
+mainLight.position.set(6, 10, 5);
+mainLight.castShadow = true;
+scene.add(mainLight);
+const fill = new THREE.PointLight(0x4466cc, 0.4);
+fill.position.set(0, 2, 2);
+scene.add(fill);
+const back = new THREE.PointLight(0xffaa66, 0.3);
+back.position.set(-2, 2, -6);
+scene.add(back);
+const rimLight = new THREE.PointLight(0xff8866, 0.3);
+rimLight.position.set(4, 3, -5);
+scene.add(rimLight);
+const gridHelper = new THREE.GridHelper(26, 18, 0x335588, 0x224466);
+gridHelper.position.y = -0.7;
+scene.add(gridHelper);
+
+// ============================================
+// TANK
+// ============================================
+const tankW = 16.0, tankD = 14.0;
+
+const tankBottom = new THREE.Mesh(new THREE.BoxGeometry(tankW, 0.08, tankD), new THREE.MeshStandardMaterial({ color: 0x88aaff, metalness: 0.3 }));
+tankBottom.position.set(0, -0.4, 0);
+tankBottom.receiveShadow = true;
+scene.add(tankBottom);
+
+const waterMat = new THREE.MeshPhysicalMaterial({ color: 0x3399ff, transparent: true, opacity: 0.4 });
+const water = new THREE.Mesh(new THREE.BoxGeometry(tankW - 0.6, 0.12, tankD - 0.6), waterMat);
+water.position.set(0, -0.28, 0);
+water.receiveShadow = true;
+scene.add(water);
+
+const glassMat = new THREE.MeshStandardMaterial({ color: 0xaaddff, transparent: true, opacity: 0.15 });
+const addWall = (w, h, d, x, y, z) => {
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), glassMat);
+    wall.position.set(x, y, z);
+    scene.add(wall);
+};
+addWall(tankW, 0.5, 0.08, 0, -0.15, tankD / 2 + 0.04);
+addWall(tankW, 0.5, 0.08, 0, -0.15, -tankD / 2 - 0.04);
+addWall(0.08, 0.5, tankD, tankW / 2 + 0.04, -0.15, 0);
+addWall(0.08, 0.5, tankD, -tankW / 2 - 0.04, -0.15, 0);
+
+// ============================================
+// ELECTRODES
+// ============================================
+const plateMat = new THREE.MeshStandardMaterial({ color: 0xaa8855, metalness: 0.7 });
+const leftPlate = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.7, tankD - 1.0), plateMat);
+leftPlate.position.set(-tankW / 2 + 0.3, -0.25, 0);
+leftPlate.castShadow = true;
+scene.add(leftPlate);
+
+const rightPlate = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.7, tankD - 1.0), plateMat);
+rightPlate.position.set(tankW / 2 - 0.3, -0.25, 0);
+rightPlate.castShadow = true;
+scene.add(rightPlate);
+
+// Simple voltage labels
+const posDiv = document.createElement('div');
+posDiv.textContent = '+12V';
+posDiv.style.cssText = 'color:#ffaa66;font-size:11px;background:rgba(0,0,0,0.5);padding:2px 6px;border-radius:8px';
+const posLabel = new CSS2DObject(posDiv);
+posLabel.position.set(-tankW / 2 + 0.3, 0.05, 0);
+scene.add(posLabel);
+
+const negDiv = document.createElement('div');
+negDiv.textContent = '0V';
+negDiv.style.cssText = 'color:#88ff88;font-size:11px;background:rgba(0,0,0,0.5);padding:2px 6px;border-radius:8px';
+const negLabel = new CSS2DObject(negDiv);
+negLabel.position.set(tankW / 2 - 0.3, 0.05, 0);
+scene.add(negLabel);
+
+// ============================================
+// RAILS
+// ============================================
+const railMat = new THREE.MeshStandardMaterial({ color: 0x8888aa, metalness: 0.6 });
+
+const railLeft = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.12, tankD + 3.5), railMat);
+railLeft.position.set(-tankW / 2 - 0.8, 0.45, 0);
+railLeft.castShadow = true;
+scene.add(railLeft);
+
+const railRight = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.12, tankD + 3.5), railMat);
+railRight.position.set(tankW / 2 + 0.8, 0.45, 0);
+railRight.castShadow = true;
+scene.add(railRight);
+
+// ============================================
+// STEPPER MOTORS
+// ============================================
+const stepperMat = new THREE.MeshStandardMaterial({ color: 0x444455, metalness: 0.4 });
+
+// Left stepper
+const stepperLeft = new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.0, 1.0), stepperMat);
+stepperLeft.position.set(-tankW / 2 - 0.8, 0.48, -tankD / 2 - 1.6);
+stepperLeft.castShadow = true;
+scene.add(stepperLeft);
+const shaftLeft = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.6, 12), new THREE.MeshStandardMaterial({ color: 0xccaa66 }));
+shaftLeft.position.set(-tankW / 2 - 0.8, 0.48, -tankD / 2 - 1.1);
+scene.add(shaftLeft);
+const pulleyLeft = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.5, 24), new THREE.MeshStandardMaterial({ color: 0xaa8866 }));
+pulleyLeft.position.set(-tankW / 2 - 0.8, 0.48, -tankD / 2 - 1.1);
+scene.add(pulleyLeft);
+const idlerLeft = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.5, 24), new THREE.MeshStandardMaterial({ color: 0xaa8866 }));
+idlerLeft.position.set(-tankW / 2 - 0.8, 0.48, tankD / 2 + 1.1);
+scene.add(idlerLeft);
+
+// Right stepper
+const stepperRight = new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.0, 1.0), stepperMat);
+stepperRight.position.set(tankW / 2 + 0.8, 0.48, -tankD / 2 - 1.6);
+stepperRight.castShadow = true;
+scene.add(stepperRight);
+const shaftRight = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.6, 12), new THREE.MeshStandardMaterial({ color: 0xccaa66 }));
+shaftRight.position.set(tankW / 2 + 0.8, 0.48, -tankD / 2 - 1.1);
+scene.add(shaftRight);
+const pulleyRight = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.5, 24), new THREE.MeshStandardMaterial({ color: 0xaa8866 }));
+pulleyRight.position.set(tankW / 2 + 0.8, 0.48, -tankD / 2 - 1.1);
+scene.add(pulleyRight);
+const idlerRight = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.5, 24), new THREE.MeshStandardMaterial({ color: 0xaa8866 }));
+idlerRight.position.set(tankW / 2 + 0.8, 0.48, tankD / 2 + 1.1);
+scene.add(idlerRight);
+
+// ============================================
+// BELTS
+// ============================================
+const beltMatLine = new THREE.LineBasicMaterial({ color: 0xaa8866 });
+
+const beltLeftPoints = [];
+for (let z = -tankD / 2 - 1.1; z <= tankD / 2 + 1.1; z += 0.15) {
+    beltLeftPoints.push(new THREE.Vector3(-tankW / 2 - 0.8, 0.61, z));
+}
+const beltLeftLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(beltLeftPoints), beltMatLine);
+scene.add(beltLeftLine);
+
+const beltRightPoints = [];
+for (let z = -tankD / 2 - 1.1; z <= tankD / 2 + 1.1; z += 0.15) {
+    beltRightPoints.push(new THREE.Vector3(tankW / 2 + 0.8, 0.61, z));
+}
+const beltRightLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(beltRightPoints), beltMatLine);
+scene.add(beltRightLine);
+
+// ============================================
+// CARRIAGE
+// ============================================
+const carriageGroup = new THREE.Group();
+const carriagePlate = new THREE.Mesh(new THREE.BoxGeometry(tankW + 1.6, 0.12, 1.4), new THREE.MeshStandardMaterial({ color: 0x77aaff, metalness: 0.5 }));
+carriagePlate.position.y = 0;
+carriageGroup.add(carriagePlate);
+
+const brMat = new THREE.MeshStandardMaterial({ color: 0x666688 });
+const bearingLeft1 = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.4, 1.2), brMat);
+bearingLeft1.position.set(-tankW / 2 - 0.8, 0.1, -0.5);
+carriageGroup.add(bearingLeft1);
+const bearingLeft2 = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.4, 1.2), brMat);
+bearingLeft2.position.set(-tankW / 2 - 0.8, 0.1, 0.5);
+carriageGroup.add(bearingLeft2);
+const bearingRight1 = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.4, 1.2), brMat);
+bearingRight1.position.set(tankW / 2 + 0.8, 0.1, -0.5);
+carriageGroup.add(bearingRight1);
+const bearingRight2 = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.4, 1.2), brMat);
+bearingRight2.position.set(tankW / 2 + 0.8, 0.1, 0.5);
+carriageGroup.add(bearingRight2);
+
+scene.add(carriageGroup);
+carriageGroup.position.set(0, 0.55, 0);
+
+// ============================================
+// PROBES (5 fixed)
+// ============================================
+const probeXpos = [-5, -2.5, 0, 2.5, 5];
+const probeColors = [0xff6666, 0xffaa66, 0xffdd66, 0x66ff66, 0x66aaff];
+const probes = [];
+const probeGroup = new THREE.Group();
+
+probeXpos.forEach((x, idx) => {
+    const group = new THREE.Group();
+    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 1.0, 8), new THREE.MeshStandardMaterial({ color: probeColors[idx], metalness: 0.7 }));
+    rod.position.y = -0.55;
+    group.add(rod);
+    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 12), new THREE.MeshStandardMaterial({ color: 0xffaa66 }));
+    tip.position.y = -1.05;
+    group.add(tip);
+    const glow = new THREE.PointLight(probeColors[idx], 0, 0.5);
+    glow.position.y = -0.95;
+    group.add(glow);
+    group.position.set(x, 0.32, 0);
+    probeGroup.add(group);
+    probes.push({ group, tip, glow, xPos: x, idx });
+});
+carriageGroup.add(probeGroup);
+
+// ============================================
+// SERVO
+// ============================================
+const servoBody = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.55, 1.0), new THREE.MeshStandardMaterial({ color: 0xaa8866 }));
+servoBody.position.set(0, 0.25, 0.8);
+carriageGroup.add(servoBody);
+const servoHorn = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.08, 0.7), new THREE.MeshStandardMaterial({ color: 0xddaa88 }));
+servoHorn.position.set(0, 0.53, 0.8);
+carriageGroup.add(servoHorn);
+
+// ============================================
+// SIMULATION
+// ============================================
+let currentY = 0;
+let isMoving = false;
+let isMeasuring = false;
+let autoScan = false;
+let scanSteps = [];
+let scanIndex = 0;
+let measurements = [];
+
+const yPositions = [-5, -3.3, -1.7, 0, 1.7, 3.3, 5];
+
+function voltageAt(xCm, yCm) {
+    const t = (yCm + 5) / 10;
+    const baseVoltage = 12 * (1 - t);
+    const xNorm = (xCm + 6) / 12;
+    let voltage = baseVoltage * (0.75 + 0.25 * xNorm);
+    return Math.min(12, Math.max(0, voltage));
+}
+
+function updateDisplay() {
+    const voltages = probeXpos.map(x => voltageAt(x, currentY));
+    const avgVoltage = (voltages[0] + voltages[4]) / 2;
+    document.getElementById('voltageDisplay').innerHTML = avgVoltage.toFixed(2);
+    document.getElementById('posY').innerHTML = Math.round(currentY * 10);
+}
+
+function moveToY(y, callback) {
+    if (isMoving) return;
+    const ty = Math.max(-6, Math.min(6, y));
+    const startY = currentY;
+    const dy = ty - startY;
+    const duration = Math.min(600, Math.max(300, Math.abs(dy) * 50));
+    const startTime = performance.now();
+    isMoving = true;
+    document.getElementById('statusText').innerHTML = 'Moving';
+
+    function animate(now) {
+        let t = Math.min(1, (now - startTime) / duration);
+        t = Math.sin(t * Math.PI / 2);
+        currentY = startY + dy * t;
+        carriageGroup.position.z = currentY;
+
+        pulleyLeft.rotation.z += 0.2;
+        pulleyRight.rotation.z += 0.2;
+        shaftLeft.rotation.z += 0.2;
+        shaftRight.rotation.z += 0.2;
+        idlerLeft.rotation.z += 0.1;
+        idlerRight.rotation.z += 0.1;
+
+        updateDisplay();
+
+        if (t < 1) {
+            requestAnimationFrame(animate);
+        } else {
+            currentY = ty;
+            carriageGroup.position.z = ty;
+            isMoving = false;
+            document.getElementById('statusText').innerHTML = 'Ready';
+            if (callback) callback();
+        }
+    }
+    requestAnimationFrame(animate);
+}
+
+function measure() {
+    if (isMoving || isMeasuring) return;
+    isMeasuring = true;
+    document.getElementById('statusText').innerHTML = 'Measuring';
+
+    const targetRot = 0.65;
+    const startRot = probeGroup.rotation.x;
+    const startT = performance.now();
+
+    function lower(now) {
+        let p = Math.min(1, (now - startT) / 180);
+        probeGroup.rotation.x = startRot + (targetRot - startRot) * p;
+        if (p < 1) { requestAnimationFrame(lower); return; }
+
+        const voltages = probeXpos.map(x => voltageAt(x, currentY));
+        probes.forEach((p, idx) => {
+            p.glow.intensity = 0.7;
+            p.tip.material.emissiveIntensity = 0.4;
+        });
+        updateDisplay();
+
+        if (autoScan && scanIndex < scanSteps.length) {
+            measurements.push({ y: currentY });
+            const progress = ((scanIndex + 1) / scanSteps.length) * 100;
+            document.getElementById('progressFill').style.width = progress + '%';
+            document.getElementById('scanText').innerHTML = `${scanIndex + 1}/${scanSteps.length}`;
+        }
+
+        setTimeout(() => {
+            const raiseT = performance.now();
+            function raise(now) {
+                let p2 = Math.min(1, (now - raiseT) / 180);
+                probeGroup.rotation.x = targetRot * (1 - p2);
+                if (p2 < 1) { requestAnimationFrame(raise); return; }
+                probes.forEach(p => { p.glow.intensity = 0; p.tip.material.emissiveIntensity = 0; });
+                isMeasuring = false;
+                document.getElementById('statusText').innerHTML = 'Ready';
+                if (autoScan && scanIndex < scanSteps.length) setTimeout(() => autoNext(), 300);
+            }
+            requestAnimationFrame(raise);
+        }, 400);
+    }
+    requestAnimationFrame(lower);
+}
+
+function autoNext() {
+    if (!autoScan) return;
+    if (scanIndex >= scanSteps.length) {
+        autoScan = false;
+        document.getElementById('statusText').innerHTML = 'Complete';
+        document.getElementById('progressFill').style.width = '100%';
+        document.getElementById('scanText').innerHTML = '';
+        return;
+    }
+    const y = scanSteps[scanIndex];
+    moveToY(y, () => {
+        measure();
+        scanIndex++;
+    });
+}
+
+function startScan() {
+    if (autoScan) return;
+    scanSteps = [...yPositions];
+    scanIndex = 0;
+    measurements = [];
+    document.getElementById('progressFill').style.width = '0%';
+    document.getElementById('scanText').innerHTML = `0/${scanSteps.length}`;
+    autoScan = true;
+    document.getElementById('statusText').innerHTML = 'Scanning';
+    autoNext();
+}
+
+function home() {
+    autoScan = false;
+    moveToY(0, () => {
+        document.getElementById('statusText').innerHTML = 'Ready';
+        document.getElementById('progressFill').style.width = '0%';
+        document.getElementById('scanText').innerHTML = '';
+    });
+}
+
+function resetAll() {
+    autoScan = false;
+    measurements = [];
+    document.getElementById('progressFill').style.width = '0%';
+    document.getElementById('scanText').innerHTML = '';
+    moveToY(0, () => {});
+}
+
+// Event listeners
+document.getElementById('btnHome').addEventListener('click', home);
+document.getElementById('btnStartScan').addEventListener('click', startScan);
+document.getElementById('btnMeasure').addEventListener('click', measure);
+document.getElementById('btnReset').addEventListener('click', resetAll);
+
+// ============================================
+// ANIMATION
+// ============================================
+function animate() {
+    requestAnimationFrame(animate);
+    controls.update();
+    renderer.render(scene, camera);
+    labelRenderer.render(scene, camera);
+}
+animate();
+
+console.log('Rheographic tank ready');
+</script>
+</body>
+</html>
