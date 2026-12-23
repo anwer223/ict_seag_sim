@@ -162,7 +162,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 
-// --- Setup Scene ---
+// Setup Scene
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0f0f1a);
 scene.fog = new THREE.FogExp2(0x0f0f1a, 0.008);
@@ -190,7 +190,7 @@ controls.dampingFactor = 0.05;
 controls.zoomSpeed = 1.2;
 controls.target.set(0, 0.5, 0);
 
-// --- Lighting ---
+// Lighting
 const ambient = new THREE.AmbientLight(0x404060);
 scene.add(ambient);
 const mainLight = new THREE.DirectionalLight(0xffffff, 1);
@@ -210,9 +210,7 @@ const gridHelper = new THREE.GridHelper(26, 18, 0x335588, 0x224466);
 gridHelper.position.y = -0.7;
 scene.add(gridHelper);
 
-// ============================================
 // TANK
-// ============================================
 const tankW = 16.0, tankD = 14.0;
 
 const tankBottom = new THREE.Mesh(new THREE.BoxGeometry(tankW, 0.08, tankD), new THREE.MeshStandardMaterial({ color: 0x88aaff, metalness: 0.3 }));
@@ -237,9 +235,7 @@ addWall(tankW, 0.5, 0.08, 0, -0.15, -tankD / 2 - 0.04);
 addWall(0.08, 0.5, tankD, tankW / 2 + 0.04, -0.15, 0);
 addWall(0.08, 0.5, tankD, -tankW / 2 - 0.04, -0.15, 0);
 
-// ============================================
 // ELECTRODES
-// ============================================
 const plateMat = new THREE.MeshStandardMaterial({ color: 0xaa8855, metalness: 0.7 });
 const leftPlate = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.7, tankD - 1.0), plateMat);
 leftPlate.position.set(-tankW / 2 + 0.3, -0.25, 0);
@@ -266,9 +262,7 @@ const negLabel = new CSS2DObject(negDiv);
 negLabel.position.set(tankW / 2 - 0.3, 0.05, 0);
 scene.add(negLabel);
 
-// ============================================
 // RAILS
-// ============================================
 const railMat = new THREE.MeshStandardMaterial({ color: 0x8888aa, metalness: 0.6 });
 
 const railLeft = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.12, tankD + 3.5), railMat);
@@ -281,9 +275,7 @@ railRight.position.set(tankW / 2 + 0.8, 0.45, 0);
 railRight.castShadow = true;
 scene.add(railRight);
 
-// ============================================
 // STEPPER MOTORS
-// ============================================
 const stepperMat = new THREE.MeshStandardMaterial({ color: 0x444455, metalness: 0.4 });
 
 // Left stepper
@@ -316,9 +308,7 @@ const idlerRight = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.5, 24
 idlerRight.position.set(tankW / 2 + 0.8, 0.48, tankD / 2 + 1.1);
 scene.add(idlerRight);
 
-// ============================================
 // BELTS
-// ============================================
 const beltMatLine = new THREE.LineBasicMaterial({ color: 0xaa8866 });
 
 const beltLeftPoints = [];
@@ -335,9 +325,7 @@ for (let z = -tankD / 2 - 1.1; z <= tankD / 2 + 1.1; z += 0.15) {
 const beltRightLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(beltRightPoints), beltMatLine);
 scene.add(beltRightLine);
 
-// ============================================
 // CARRIAGE
-// ============================================
 const carriageGroup = new THREE.Group();
 const carriagePlate = new THREE.Mesh(new THREE.BoxGeometry(tankW + 1.6, 0.12, 1.4), new THREE.MeshStandardMaterial({ color: 0x77aaff, metalness: 0.5 }));
 carriagePlate.position.y = 0;
@@ -360,9 +348,7 @@ carriageGroup.add(bearingRight2);
 scene.add(carriageGroup);
 carriageGroup.position.set(0, 0.55, 0);
 
-// ============================================
 // PROBES (5 fixed)
-// ============================================
 const probeXpos = [-5, -2.5, 0, 2.5, 5];
 const probeColors = [0xff6666, 0xffaa66, 0xffdd66, 0x66ff66, 0x66aaff];
 const probes = [];
@@ -385,9 +371,7 @@ probeXpos.forEach((x, idx) => {
 });
 carriageGroup.add(probeGroup);
 
-// ============================================
 // SERVO
-// ============================================
 const servoBody = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.55, 1.0), new THREE.MeshStandardMaterial({ color: 0xaa8866 }));
 servoBody.position.set(0, 0.25, 0.8);
 carriageGroup.add(servoBody);
@@ -395,9 +379,7 @@ const servoHorn = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.08, 0.7), new THRE
 servoHorn.position.set(0, 0.53, 0.8);
 carriageGroup.add(servoHorn);
 
-// ============================================
 // SIMULATION
-// ============================================
 let currentY = 0;
 let isMoving = false;
 let isMeasuring = false;
@@ -557,9 +539,7 @@ document.getElementById('btnStartScan').addEventListener('click', startScan);
 document.getElementById('btnMeasure').addEventListener('click', measure);
 document.getElementById('btnReset').addEventListener('click', resetAll);
 
-// ============================================
 // ANIMATION
-// ============================================
 function animate() {
     requestAnimationFrame(animate);
     controls.update();
